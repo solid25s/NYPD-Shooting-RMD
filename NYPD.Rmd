@@ -1,0 +1,131 @@
+---
+title: "NYPD Shooting Incident Analysis"
+author: "Sree"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+## Setup
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+library(dplyr)
+library(ggplot2)
+```
+
+## Import Data
+
+```{r}
+nypd <- read.csv(
+  "nypd_data.csv",
+  stringsAsFactors = FALSE,
+  na.strings = c("", "NA", "(null)", "NULL")
+)
+
+head(nypd)
+```
+
+## Clean Data
+
+```{r}
+# Avoid na.omit() on the full dataset; keep rows for analyses that do not require every field.
+nypd_clean <- nypd
+
+dim(nypd_clean)
+```
+
+## Visualization 1: Shootings by Borough
+
+```{r}
+boro_counts <- nypd_clean %>%
+  mutate(BORO = toupper(trimws(as.character(BORO)))) %>%
+  filter(!is.na(BORO), BORO != "", BORO != "NULL", BORO != "(NULL)") %>%
+  count(BORO, sort = TRUE)
+
+ggplot(boro_counts, aes(x = reorder(BORO, n), y = n)) +
+  geom_bar(stat = "identity") +
+  theme_minimal() +
+  labs(
+    title = "Number of Shooting Incidents by Borough",
+    x = "Borough",
+    y = "Number of Incidents"
+  )
+```
+
+### Interpretation
+The chart shows that shooting incidents are unevenly distributed across New York City boroughs. Brooklyn has the highest number of recorded incidents, followed by the Bronx. Queens and Manhattan report substantially fewer incidents than Brooklyn and the Bronx, while Staten Island has by far the lowest count. The pattern suggests that shootings are concentrated in a few boroughs rather than evenly spread across the city. However, differences may reflect variations in population size, density, reporting practices, and policing patterns rather than underlying risk alone.
+
+## Visualization 2: Victim Race Distribution
+
+```{r}
+victim_race_counts <- nypd_clean %>%
+  mutate(VIC_RACE = toupper(trimws(as.character(VIC_RACE)))) %>%
+  filter(!is.na(VIC_RACE), VIC_RACE != "", VIC_RACE != "NULL", VIC_RACE != "(NULL)") %>%
+  count(VIC_RACE, sort = TRUE)
+
+ggplot(victim_race_counts, aes(x = reorder(VIC_RACE, n), y = n)) +
+  geom_bar(stat = "identity") +
+  coord_flip() +
+  theme_minimal() +
+  labs(
+    title = "Victim Race Distribution",
+    x = "Victim Race",
+    y = "Count"
+  )
+```
+
+### Interpretation
+The chart shows that a majority of recorded shooting victims are categorized as Black, with substantially higher counts than all other racial groups. White Hispanic and Black Hispanic victims represent the next largest categories, while White, Asian/Pacific Islander, and American Indian/Alaskan Native victims account for comparatively smaller proportions. The distribution suggests that victimization is not evenly spread across racial categories. However, these counts reflect recorded incidents and do not account for underlying population differences, neighborhood demographics, or broader structural factors influencing exposure to violence.
+
+## Model: Linear Regression of Incidents Over Time
+
+```{r}
+# Parse date and create year
+nypd_clean$OCCUR_DATE <- as.Date(nypd_clean$OCCUR_DATE)
+nypd_clean$Year <- as.numeric(format(nypd_clean$OCCUR_DATE, "%Y"))
+
+# Count incidents per year
+year_counts <- nypd_clean %>%
+  filter(!is.na(Year)) %>%
+  count(Year) %>%
+  arrange(Year)
+
+# Linear regression: annual incident count as a function of year
+model_lm <- lm(n ~ Year, data = year_counts)
+summary(model_lm)
+
+# Plot with fitted regression line
+ggplot(year_counts, aes(x = Year, y = n)) +
+  geom_point(size = 3) +
+  geom_smooth(method = "lm", se = TRUE) +
+  theme_minimal() +
+  labs(
+    title = "Linear Regression: Shooting Incidents Over Time",
+    subtitle = "Annual trend in recorded NYPD shooting incidents",
+    x = "Year",
+    y = "Number of Shooting Incidents"
+  )
+```
+
+### Interpretation
+The regression plot indicates a modest upward trend in annual shooting incidents over time, as shown by the positively sloped fitted line. While year-to-year fluctuations are visible, the overall direction suggests a gradual increase across the observed period. The confidence band indicates uncertainty around the trend, but the general pattern remains upward. This model summarizes the average annual change rather than short-term variation and does not account for policy changes, external events, or population shifts that may influence incident levels.
+
+## Potential Bias in the Data and Analysis
+
+1. Reporting bias  
+Only incidents recorded by the NYPD appear in this dataset; unreported incidents are not captured.
+
+2. Enforcement and detection bias  
+Differences in police presence, investigative resources, and recording practices can influence what is recorded and where.
+
+3. Classification and measurement bias  
+Variables such as race are administrative categories and may be missing or inconsistently recorded.
+
+4. Missing-data bias  
+Some analyses exclude missing or invalid values, which can change the sample in systematic ways.
+
+5. Observational limitation  
+This analysis is descriptive and observational; associations and trends do not imply causation.
+
+## Conclusion
+Across the three analyses, shooting incidents appear concentrated in specific boroughs, disproportionately affect certain recorded racial groups, and show an overall upward time trend during the study period. While these patterns highlight meaningful spatial, demographic, and temporal differences, they should be interpreted cautiously. The dataset reflects recorded incidents rather than total occurrences, and variations may be influenced by reporting practices, policing patterns, demographic composition, and structural factors rather than underlying risk alone.
